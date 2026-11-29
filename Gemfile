@@ -63,3 +63,5 @@ gem "devise", "~> 5.0"
 gem "devise-jwt", "~> 0.13"
 
 gem "rack-cors"
+
+gem "resend", "~> 1.22"

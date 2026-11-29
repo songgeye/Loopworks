@@ -24,6 +24,7 @@ class InboundsController < ApplicationController
 
   def create
     inbound = CreateInbound.call(inbound_params)
+    notify_created(inbound)
     render json: { id: inbound.id }, status: :created
   rescue ActiveRecord::RecordInvalid => e
     render json: { errors: e.record.errors.full_messages }, status: :unprocessable_entity
@@ -80,5 +81,11 @@ class InboundsController < ApplicationController
       cancelled: inbound.cancelled?,
       editable: inbound.editable_by?(current_staff)
     }
+  end
+
+  def notify_created(inbound)
+    InboundMailer.created(inbound.id).deliver_later
+  rescue StandardError => e
+    Rails.logger.error("入庫通知メールの登録に失敗: #{e.class}: #{e.message}")
   end
 end
