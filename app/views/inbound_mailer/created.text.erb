@@ -1,0 +1,13 @@
+入庫が登録されました。
+
+登録日時: <%= @inbound.recorded_at.strftime("%Y-%m-%d %H:%M") %>
+伝票番号: <%= @inbound.slip_no.presence || "(なし)" %>
+取引先: <%= @inbound.counterparty.name %>
+担当者: <%= @inbound.staff.name %>
+
+品目:
+<% @inbound.inbounds_materials.each do |item| -%>
+  - <%= item.material.name %>: <%= item.quantity_kg.to_f %> kg
+<% end -%>
+
+合計: <%= @inbound.inbounds_materials.sum { |item| item.quantity_kg.to_f } %> kg
