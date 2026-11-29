@@ -1,23 +1,170 @@
-# README
+# Loopworks
 
-This README would normally document whatever steps are necessary to get the
-application up and running.
+小規模なスクラップ金属(リサイクル)事業者向けの、**在庫管理システム**です。入庫・出庫・在庫調整を記録し、品目ごとの現在庫を、いつでも確認できます。
 
-Things you may want to cover:
+友人の会社(従業員10人未満)の業務を想定し、実際の現場の使い方に合わせて設計しました。現在は、デモデータを使った、お試し運用に向けた段階です。
 
-* Ruby version
+- デモ: https://loopworks-five.vercel.app
+  - 初回のアクセスは、APIの起動待ちで、1分ほどかかる場合があります(無料プランのため)。
+  - ログイン情報は、応募先にお伝えします。
 
-* System dependencies
+## 背景と課題
 
-* Configuration
+対象の会社は、社内の報告・連絡・相談が、うまく回っていない点が課題でした。そこで、次の方針で作っています。
 
-* Database creation
+- **入力の負担を減らす**: 必須項目を絞り、現場の作業者が、迷わず記録できるようにする
+- **記録を残す**: 誰が、いつ、何を、どれだけ動かしたかを、あとから追えるようにする
+- **運用費をかけない**: 無料のサービスを組み合わせ、費用を抑える
 
-* Database initialization
+## 主な機能
 
-* How to run the test suite
+| 機能 | 内容 |
+|---|---|
+| ログイン | ユーザー名とパスワード。トークン認証(JWT) |
+| 在庫一覧 | 品目ごとの現在庫と、目標在庫に対する状況 |
+| 入庫の登録 | 取引先、担当者、品目ごとの重量を記録。伝票番号は任意 |
+| 出庫の登録 | 管理者のみ |
+| 在庫調整 | 棚卸などでの、増減の記録(管理者のみ) |
+| 取り消し | 入庫・出庫を取り消すと、記録は残したまま、在庫が元に戻る |
+| 履歴 | 入庫・出庫の一覧。期間で絞り込める |
+| 取引先マスタ | 登録、編集、無効化(管理者のみ) |
+| スタッフマスタ | 登録、編集、無効化(管理者のみ) |
+| 入庫の通知メール | 入庫の登録が完了すると、管理者にメールを送る |
 
-* Services (job queues, cache servers, search engines, etc.)
+### 権限
+
+| 操作 | 管理者 | 現場スタッフ |
+|---|---|---|
+| 在庫の閲覧、入庫の登録 | ○ | ○ |
+| 出庫、在庫調整、マスタの管理 | ○ | × |
+
+現場のタブレットでは、共有アカウントで、一度ログインしておく運用を想定しています。誰が記録したかは、画面のプルダウンで、自己申告します。
+
+## 技術構成
+
+| 領域 | 使っているもの |
+|---|---|
+| バックエンド | Ruby 3.3 / Rails 7.2(APIとして使用) |
+| 認証 | Devise / devise-jwt |
+| データベース | PostgreSQL(開発はDocker、本番はNeon) |
+| フロントエンド | Next.js 16(App Router) / React / TypeScript / Tailwind CSS |
+| メール送信 | Resend(HTTPS API) |
+| CI | GitHub Actions |
+| 配置 | フロントエンド: Vercel / API: Render / DB: Neon |
+
+```mermaid
+flowchart LR
+  B[ブラウザ] --> V[Next.js<br/>Vercel]
+  V -->|JSON API + JWT| R[Rails API<br/>Render]
+  R --> N[(PostgreSQL<br/>Neon)]
+  R -->|HTTPS| M[Resend] --> A[管理者のメール]
+```
+
+## 設計上のこだわり
+
+### 在庫の台帳を、追記だけにした
+
+在庫の増減は、`material_movements`(台帳)に記録します。**一度記録した行は、更新できません**(更新しようとすると、例外になる)。間違いは、元の記録を直さず、**打ち消しの記録を追加**して、訂正します。履歴が、常に残ります。
+
+### 在庫不足は、警告だけで、止めない
+
+在庫が足りない出庫や、取り消しでも、操作そのものは、止めません。現場では、記録が遅れることがあるため、記録できないことのほうが、困ると考えました。不足は、画面に警告として表示します。
+
+### 論理削除
+
+品目や取引先などは、削除せず、無効化します(`paranoia`)。過去の記録が、参照できなくなることを防ぎます。
+
+### 業務日付
+
+日付をまたぐ作業に対応するため、業務の日付の切り替え時刻を、環境変数(`BUSINESS_DAY_CUTOFF_HOUR`)で、変えられるようにしています。
+
+### 通知メールの送信
+
+メールは、画面への応答とは、別の処理で送ります(`deliver_later`)。送信に失敗しても、入庫の登録は、成功のままです。デモデータの投入では、メールが送られないよう、送信は、サービスではなく、コントローラーに置いています。
+
+### デモデータ
+
+`db/seeds/demo.rb` は、`travel_to` で、日付をさかのぼりながら、本物のサービス(`CreateInbound` など)を、通して、データを作ります。画面に、一定期間の、自然な入出庫の履歴が、表示されます。
+
+## ディレクトリ構成
+
+```
+Loopworks/
+├── app/                # Rails API(controllers / models / services / mailers)
+├── config/             # 設定(CORS、Devise、環境ごとの設定)
+├── db/                 # マイグレーション、スキーマ、デモデータ
+├── frontend/           # Next.js(画面)
+├── bin/render-build.sh # Renderのビルド手順
+├── render.yaml         # Renderの設定
+├── compose.yaml        # 開発用のPostgreSQL(Docker)
+└── .github/workflows/  # CI
+```
+
+ビジネスロジックは、`app/services/`(`CreateInbound`、`CreateOutbound`、`CreateAdjustment`、`RecordMaterialMovement` など)に、まとめています。
+
+## ローカルでの開発
+
+### 必要なもの
+
+- Ruby 3.3(`.ruby-version` を参照)
+- Node.js 22
+- Docker
+
+### バックエンド(Loopworksのルートで)
+
+```bash
+docker compose up -d
+bundle install
+bin/rails db:create db:schema:load
+bin/rails server
+```
+
+### フロントエンド(`frontend/` で)
+
+```bash
+npm install
+npm run dev
+```
+
+フロントエンドが、APIを呼ぶ先は、環境変数 `NEXT_PUBLIC_API_URL` で指定します(`frontend/.env.local`)。この値は、ビルド時に、埋め込まれます。`.env.local` は、コミットしません。
+
+## 環境変数(本番)
+
+値は、リポジトリに、含めません。Render、Vercelの管理画面で、設定します。
+
+| 名前 | 設定先 | 用途 |
+|---|---|---|
+| `DATABASE_URL` | Render | データベースへの接続 |
+| `SECRET_KEY_BASE` / `DEVISE_JWT_SECRET_KEY` | Render | 署名用の秘密鍵 |
+| `FRONTEND_ORIGIN` | Render | CORSで許可する、フロントエンドのURL |
+| `RESEND_API_KEY` | Render | メール送信のAPIキー |
+| `ADMIN_NOTIFY_EMAIL` | Render | 入庫の通知メールの宛先 |
+| `MAIL_FROM` | Render(任意) | 送信元(未設定なら、Resendのテスト用アドレス) |
+| `NEXT_PUBLIC_API_URL` | Vercel | APIのURL |
+
+## CI
+
+プルリクエストと、`main` への反映のたびに、GitHub Actionsが、次を実行します。
+
+| ジョブ | 内容 |
+|---|---|
+| `scan_ruby` | Brakemanによる、セキュリティの静的解析 |
+| `lint` | RuboCop |
+| `backend` | `zeitwerk:check`(クラス名とファイル名の整合。本番の起動時にだけ出るエラーの検出) |
+| `frontend` | 型チェック、ESLint、ビルド |
+
+## 既知の制限と、今後の課題
+
+- **無料プランの制約**: RenderとVercelの無料プランで動かしているため、初回のアクセスに、時間がかかります。実際の業務で使う段階では、有料プランへの切り替えや、構成の見直しが必要です(利用規約の確認も含む)。
+- **Rails 7.2のサポート終了**: 実運用の前に、サポート中のバージョンへ、更新する予定です。
+- **テスト**: バックエンドのテストは、ログイン機能の追加後の、更新が、まだ済んでいません。フロントエンドの完成後に、整備します。
+- **一覧の件数**: 履歴の一覧に、ページ分けがありません。データが増えた場合は、対応が必要です。
+- **通知メールの宛先**: テスト用の送信元では、メール送信サービスに登録したアドレス宛にしか、送れません。複数の宛先に送るには、独自ドメインの登録が必要です。
+
+## 開発の進め方
+
+機能ごとに、ブランチを作り、プルリクエストで、`main` に取り込んでいます。説明には、「実装内容」「変更内容」「設計上のポイント」「このPRに含めないもの」を、書いています。
+
 
 * Deployment instructions
 
