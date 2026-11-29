@@ -1,0 +1,21 @@
+{
+  "ignored_warnings": [
+    {
+      "warning_type": "Mass Assignment",
+      "fingerprint": "2af2cdb8549e4d7f48c11fdb2cc4c898ba82270fbdbf26f53eb367b1b2a39400",
+      "check_name": "PermitAttributes",
+      "message": "Potentially dangerous key allowed for mass assignment",
+      "file": "app/controllers/staffs_controller.rb",
+      "note": "role を受け取る create/update は before_action :require_admin で管理者のみに制限している。さらに最後の管理者の役割変更・無効化は拒否している。一般スタッフが権限を書き換えることはできないため、設計どおりとして無視する。"
+    },
+    {
+      "warning_type": "Unmaintained Dependency",
+      "fingerprint": "d84924377155b41e094acae7404ec2e521629d86f97b0ff628e3d1b263f8101c",
+      "check_name": "EOLRails",
+      "message": "Support for Rails 7.2.3.1 ended on 2026-08-09",
+      "file": "Gemfile.lock",
+      "note": "Rails 7.2 はサポート終了済み。Railsのバージョンアップは影響範囲が大きいため、CI整備のPRには含めず別作業とする。友人の会社が実運用を始める前に、サポート中のバージョンへ更新する。"
+    }
+  ],
+  "brakeman_version": "8.0.5"
+}
